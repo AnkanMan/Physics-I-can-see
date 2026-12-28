@@ -1,4 +1,4 @@
-"""Spherical Vicsek player: radial-only wall response; preserve tangential velocity."""
+"""Spherical Vicsek player: radial reflection at wall contact; preserve tangential velocity."""
 import json
 
 
@@ -34,7 +34,7 @@ input:focus-visible,button:focus-visible{outline:2px solid #ff85c8;outline-offse
 <div class="controls"><div class="parameters"><fieldset><legend>Particles and sphere</legend><div class="components" style="grid-template-columns:1fr 1fr"><label for="n">Count N<input id="n" type="number" step="1"></label><label for="box">Sphere radius a<input id="box" type="number" step="1"></label></div></fieldset><fieldset><legend>Motion and neighbors</legend><div class="components" style="grid-template-columns:1fr 1fr"><label for="speed">Preferred v₀<input id="speed" type="number" step="0.05"></label><label for="radius">Radius R<input id="radius" type="number" step="0.1"></label></div></fieldset><fieldset><legend>Random turning</legend><div class="components" style="grid-template-columns:1fr 1fr"><label for="noise">Noise rate η<input id="noise" type="number" step="0.1"></label><label for="dt">Time step Δt<input id="dt" type="number" step="0.1"></label></div></fieldset><fieldset><legend>Duration and seed</legend><div class="components" style="grid-template-columns:1fr 1fr"><label for="steps">Steps<input id="steps" type="number" step="10"></label><label for="seed">Random seed<input id="seed" type="number" step="1"></label></div></fieldset><fieldset><legend>Radial wall response</legend><div class="components" style="grid-template-columns:1fr 1fr"><label for="wall-width">Layer width<input id="wall-width" type="number" step="0.1"></label><label for="wall-strength">Damping rate<input id="wall-strength" type="number" step="0.5"></label></div></fieldset></div><div id="error" role="status"></div>
 <div class="transport"><button id="play" type="button">Play</button><button id="restart" type="button">Restart</button>
 <button id="resetview" type="button">Reset view</button><div class="timeline"><label for="time">Time</label><input id="time" type="range" min="0" step="0.01" value="0"></div><span id="clock">0.00</span></div>
-<div class="note">Edit any value to recalculate and restart. Long runs are precomputed with progress and cancellation on input changes. Up to 100,000 steps and one billion N²-step operations; about 2,001 frames are retained. Playback sampling does not change the physics time step. Drag to rotate; scroll to zoom. Arrows show actual velocity; color shows φ.<br>Uniform cone noise; positions use current actual velocity. The nearby wall layer damps only outward radial motion. At contact v·n = 0: tangential velocity is preserved without speed renormalization or a fallback direction. Actual speed can be below v₀; purely radial motion stops at contact.<br>Wall contact is resolved at time steps; the strict tangency rule keeps contacted particles on the surface. Controls recalculate this page only; notebook and MP4 stay unchanged.</div>
+<div class="note">Edit any value to recalculate and restart. Long runs are precomputed with progress and cancellation on input changes. Up to 100,000 steps and one billion N²-step operations; about 2,001 frames are retained. Playback sampling does not change the physics time step. Drag to rotate; scroll to zoom. Arrows show actual velocity; color shows φ.<br>Uniform cone noise; positions use current actual velocity. The nearby wall layer damps only outward radial motion. At contact outward radial velocity reverses sign, while tangential velocity is unchanged. Reflection preserves speed; separate wall-layer damping can reduce actual speed below v₀. Inward motion is not reflected.<br>Wall contact is resolved at time steps; reflected particles can move back into the interior. Controls recalculate this page only; notebook and MP4 stay unchanged.</div>
 </div></div></main>
 <script>
 'use strict';
@@ -56,7 +56,7 @@ function wallResponse(position,velocity,c){
  const radial=velocity.reduce((sum,v,k)=>sum+v*n[k],0);
  const removed=-Math.expm1(-c.wallStrength*ramp*c.dt)*Math.max(0,radial);
  const result=velocity.map((v,k)=>v-removed*n[k]);
- if(radius>=c.a*(1-1e-12)){const remaining=result.reduce((sum,v,k)=>sum+v*n[k],0);return result.map((v,k)=>v-remaining*n[k]);}
+ if(radius>=c.a*(1-1e-12)){const remaining=Math.max(0,result.reduce((sum,v,k)=>sum+v*n[k],0));return result.map((v,k)=>v-2*remaining*n[k]);}
  return result;
 }
 function* simulationSteps(c,initial=null,noiseTape=null){

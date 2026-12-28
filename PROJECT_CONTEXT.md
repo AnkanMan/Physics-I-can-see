@@ -1,6 +1,6 @@
 # Physics I can see — project context and maintenance notes
 
-This document is a handoff for future AI assistants and maintainers. Read it before changing the simulations. It records the implementation as of 11 December 2026; inspect the files for the latest parameter values.
+This document is a handoff for future AI assistants and maintainers. Read it before changing the simulations. Last reviewed on 25 December 2026; inspect the files for the latest parameter values.
 
 ## Purpose and editing conventions
 
@@ -35,11 +35,29 @@ The helper `.py` files contain the HTML/CSS/JavaScript templates and configurati
 
 The Active Brownian, bead-spring, mRNA, and microtubule notebooks retain their existing physics, plots, MP4 export cells, and embedded notebook video outputs. Each interactive-player section now has a separate export cell that imports its adjacent `make_*_player(**parameters)` helper and writes UTF-8 HTML from the current notebook parameters. Run these cells as part of Run All, after the corresponding initialization and simulation cells. Edit helper templates rather than generated HTML. The mRNA notebook also requires SciPy.
 
-These five helpers contain self-contained templates with an embedded `DEFAULTS` configuration. ABP passes `v0`, `DR`, `phi0`, `duration`, `max_dt`, and `seed`; transport passes `DT`, `vd`, `ua`, `tc`, `duration`, `max_dt`, and `seed`; bead-spring passes `k`, `Gamma`, `gamma_dot`, `D`, `duration`, `max_dt`, and `seed`. Their duration is measured in persistence/relaxation times. mRNA passes `k`, `gamma`, `kon`, `koff`, `duration` (in degradation lifetimes), and `seed`. Microtubules passes `C`, `ratio`, `r`, `duration` (seconds), `k`, `omega_T`, `omega_D`, and `seed`; the last three rates were previously hardcoded in the HTML. The browser uses smaller ensembles (400 ABP/beads, 300 transport particles/cells) and sampled display frames rather than exporting the notebook's full ensemble. Browser step limits retain stability bounds and respect the exported maximum step; these are independent simulations, not identical NumPy random realizations.
+These five helpers contain self-contained templates with an embedded `DEFAULTS` configuration. ABP passes `v0`, `DR`, `alpha`, `phi0`, `duration`, `max_dt`, and `seed`; transport passes `DT`, `vd`, `ua`, `tc`, `duration`, `max_dt`, and `seed`; bead-spring passes `k`, `Gamma`, `gamma_dot`, `D`, `duration`, `max_dt`, and `seed`. Their duration is measured in persistence/relaxation times. mRNA passes `k`, `gamma`, `kon`, `koff`, `duration` (in degradation lifetimes), and `seed`. Microtubules passes `C`, `ratio`, `r`, `duration` (seconds), `k`, `omega_T`, `omega_D`, and `seed`; the last three rates were previously hardcoded in the HTML. The browser uses smaller ensembles (400 ABP/beads, 300 transport particles/cells) and sampled display frames rather than exporting the notebook's full ensemble. Browser step limits retain stability bounds and respect the exported maximum step; these are independent simulations, not identical NumPy random realizations.
 
 All five players wrap the seeded RNG state on **every draw** with `state = (state + 0x6D2B79F5) >>> 0`. Do not restore an unbounded numeric accumulator. `simulationSteps()` yields between integration substeps or Gillespie events; the UI consumes at most 1,000 yields or roughly 12 ms per chunk, then yields to the browser. Progress and Cancel calculation are available; parameter changes or New noise cancel the previous run using a calculation token. Playback and scrubbing stay disabled until complete, and partial/cancelled states are never rendered. Microtubule kymograph construction also yields between frames. This is asynchronous precomputation, not compilation. Existing HTML parameter ranges remain in place, expanded where necessary to include notebook defaults.
 
 Physics to preserve: ABP advances position with the old heading then adds Gaussian angular diffusion. Transport compares Brownian motion, constant directed drift, and a stationary-initialized OU environmental velocity. Bead-spring noise acts **only along y**, with x driven by shear and spring relaxation. mRNA uses total degradation rate `gamma*m` and ON-only transcription, with constitutive production matched to the regulated stationary mean. Microtubules retain the full T/D sequence, tip-only addition/removal, and independent random hydrolysis at total rate `r*N_T`; at zero length only addition is possible. Preserve residence-time weighting in notebook stationary-distribution estimates.
+
+## ABP versus run-and-tumble comparison (23 December 2026)
+
+`Active_brownian.ipynb` includes the model in `run_and_tumble.md` before its existing interactive export. `alpha = D_R` in the parameter cell matches persistence by default. RTP uses exact exponential event times, uniform angular increments, and straight-line propagation split at every tumble, including multiple events between observations. All tagged tumble vertices are retained. Existing ABP and intracellular transport simulations and videos remain in place.
+
+The comparison plots paths, continuous versus stepwise headings, the second angular harmonic, radial MSD, and centred longitudinal/transverse variances. At `alpha = D_R`, means and radial MSD agree, but ABP's second harmonic is `exp(-4*D_R*t)` versus RTP's `exp(-alpha*t)`. ABP short-time variances scale as `t^4` and `t^3`; RTP has `v0^2*alpha*t^3/2` and `v0^2*alpha*t^3/6`. Rare early tumbles cause appreciable sampling noise. Equal MSD does not imply identical distributions.
+
+`make_active_brownian_player` additionally accepts positive `alpha`; the notebook exports it explicitly. The regenerated `active_brownian.html` preserves ABP playback and adds a synchronized 400-particle RTP ensemble, exact tagged tumble vertices, both models' variance theories/samples, and a second-harmonic comparison. The player shows full marked trajectories up to the selected time, pink for ABP and bright lime for RTP against muted grey RTP particles. Squares mark RTP tumble vertices. Each plot has its own legend. Trajectory plots have no prose captions; variance and heading plots have brief captions identifying the quantities, theory curves, simulation markers, and main distinction. The notebook ABP video source also retains the full trajectory. Browser time remains in ABP units `tau = 1/D_R`, even when `alpha` differs. Parameter changes recalculate both models with the existing progress/cancellation controls. Python and JavaScript use independent random realizations.
+
+## Microtubule visualization (25 December 2026)
+
+`Microtubule/Microtubule.ipynb`, `microtubules_player.py`, and regenerated `microtubules.html` show the complete filament from base to tip on a fixed spatial scale, plus a synchronized close-up of the terminal 80 subunits (or all subunits for shorter filaments). A gold outline on the overview marks the close-up region. Cyan is T, red is D; empty space has its own background. If an overview bin contains multiple subunits, it is cyan when any T is present, otherwise red when occupied. This is display aggregation; the solver retains every T/D site.
+
+The notebook animation has three panels: full filament, tip close-up, and length history. Its static T/D kymograph and five-second length-change diagnostic remain in place. The HTML also retains its kymograph, parameter controls, progress/cancellation, and playback controls. The overview and close-up use the same snapshot. The filament starts empty; lengths are reported as `L/d = n`, without assuming a physical subunit length.
+
+Default hydrolysis parameters are `C=11`, `k=3.2`, `u=k*C=35.2`, `uprime/u=0.01`, `omega_T=24`, `omega_D=290`, `r=0.5`, and duration 1,200 seconds. The notebook samples once per second; the HTML retains 601 evenly spaced snapshots (two seconds apart at the default duration). Exact Gillespie waiting times are independent of display sampling. The notebook length plot uses every event; the HTML length trace uses display snapshots. Brief states can be missed in sampled views. Python and browser RNGs generate different realizations.
+
+The notebook was executed after the visualization update, refreshing local outputs and `microtubules.mp4`; HTML was regenerated through the helper. Desktop/mobile browser rendering, scrubbing, play/pause/restart, and absence of browser exceptions were checked. Keep these views in the helper and notebook when making later changes. Temporary sample files and `Tutorial 3.ipynb` used as references are not present in the current folder; the maintained sources are those listed in the file table.
 
 ## Execution and saving
 
@@ -47,10 +65,10 @@ Python dependencies are `numpy`, `matplotlib`, `IPython`, and `imageio-ffmpeg`, 
 
 1. Open the desired notebook and use its containing folder as the kernel's working directory. Imports of the adjacent helper and relative export paths depend on this.
 2. Run the cells in order, preferably with **Restart Kernel and Run All** after changing initialization values. Some function defaults capture parameter values when their definition cells run.
-3. The notebook computes position/velocity/time arrays and creates a Matplotlib `FuncAnimation`.
-4. Its animation cell builds `player = animation.to_jshtml(...)` for inline playback with a time slider.
-5. The final export cell calls the corresponding `make_*_player(...)` helper and writes a separate interactive HTML player using UTF-8.
-6. The same export cell saves the Matplotlib animation as an MP4 through FFmpeg.
+3. The notebook computes trajectories, event histories, or ensemble statistics and creates a Matplotlib `FuncAnimation`.
+4. Bouncing ball, Lorentz, tokamak, Vicsek, and MIPS use `animation.to_jshtml(...)` for inline frame playback with a time slider. Active Brownian/transport, bead-spring, mRNA, and microtubule notebooks display embedded MP4s with `Video(..., embed=True)`.
+5. Export cells call the corresponding `make_*_player(...)` helper and write a separate interactive HTML player using UTF-8.
+6. Animation export cells save MP4s through FFmpeg. Some notebooks combine HTML and MP4 export; the additional stochastic models use separate video and HTML export cells. Preserve their existing layout.
 
 Exports use relative filenames and overwrite files of the same name in the kernel's working directory. If files appear in the project root unexpectedly, check `Path.cwd()` and run from the notebook folder.
 
@@ -174,7 +192,7 @@ Outputs are `Vicsek model/vicsek_phase_map.png` and `vicsek_phase_scan.npz`. The
 
 All three Vicsek helpers/HTML exports (2-D, periodic 3-D and sphere) precompute trajectories asynchronously with a roughly 16 ms budget and a deterministic work cap per chunk (at most 250 steps or about 500,000 N²-step operations), with progress, disabled playback while calculating, and cancellation when inputs change. Limits match MIPS: 500 particles, 100,000 steps and one billion N²-step operations. Defaults are unchanged. This is precomputation, not a separate compilation stage.
 
-The solvers use two rolling states for synchronous updates and retain at most about 2,001 sampled frames, always including the initial/final state. `sampleSteps` records actual integration-step indices; playback, alignment charts and 2-D KDE trailing windows use these times. Physics still advances every dt. `simulate(...)` remains a synchronous wrapper for small parity checks, while UI uses the yielding `simulationSteps(...)`. Sampling must not change RNG draws or update rules. Regression checks compare sampled frames with the original solver and Python, including sphere tangency and zero-speed limits. Notebook physics, saved inline players and MP4s are unaffected; regenerate only standalone HTML for helper changes.
+The solvers use two rolling states for synchronous updates and retain at most about 2,001 sampled frames, always including the initial/final state. `sampleSteps` records actual integration-step indices; playback, alignment charts and 2-D KDE trailing windows use these times. Physics still advances every dt. `simulate(...)` remains a synchronous wrapper for small parity checks, while UI uses the yielding `simulationSteps(...)`. Sampling must not change RNG draws or update rules. Regression checks compare sampled frames with the original solver and Python, including sphere radial reflection, wall-layer damping, confinement, and zero-speed limits. Notebook physics, saved inline players and MP4s are unaffected; regenerate only standalone HTML for helper changes.
 
 ### Appended 3-D Vicsek section
 
@@ -251,6 +269,10 @@ There is currently no committed automated test suite. Earlier checks used tempor
 - MP4 decoding and HTML slider generation when those exports were introduced.
 
 Run checks appropriate to the change. Changing a browser solver requires comparison with Python, not just a screenshot. For visual changes, inspect a real browser rendering. For a Markdown-only edit, rerendering all videos is unnecessary.
+
+On 25 December 2026, a consistency audit checked all 10 maintained notebooks and 12 player helpers/HTML files. Every generated HTML matched its helper template; every notebook code cell compiled, and no saved error outputs were present. All 12 browser players passed loading, nonzero canvas sizing, scrubbing, play/pause, and restart checks without JavaScript exceptions. Shared-state comparisons checked bouncing-ball restitution/free flight, uniform Lorentz and tokamak motion with signed/zero charge, 2-D Vicsek angular-rate noise, MIPS Gaussian turning, and periodic/spherical 3-D Vicsek cone noise. Tokamak checks included radial/oscillating electric forcing and magnetic-surface tangency. All 16 existing MP4s decoded without errors. Temporary audit scripts were kept outside the project; these checks do not constitute a committed test suite or a convergence study.
+
+The audit corrected the bouncing-ball notebook's restitution explanation (normal velocity only; the floor supplies an impulse) and replaced its hardcoded animation footer with the current restitution and a frictionless-floor label. The notebook was executed to refresh inline frames, HTML, and MP4, and a rendered video frame was inspected. The tokamak introduction was corrected to describe the current `E_params` controls rather than claiming a zero default electric field. Model parameters and solver update rules were preserved. Existing outputs in other notebooks were retained; full stochastic ensembles and phase scans were not rerun for this audit.
 
 ## GitHub and large-file handling
 
